@@ -1,0 +1,11 @@
+# Build output
+target/
+bin/
+
+# Subversion metadata
+.svn/
+
+# OS / editor
+Thumbs.db
+.DS_Store
+*.log
