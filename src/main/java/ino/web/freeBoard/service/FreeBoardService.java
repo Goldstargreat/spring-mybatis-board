@@ -21,8 +21,9 @@ public class FreeBoardService {
 	}
 
 
-	public void freeBoardInsertPro(FreeBoardDto dto){
-		sqlSessionTemplate.insert("freeBoardInsertPro",dto);
+	/** @return 실제로 저장된 행 수 (정상이면 1) */
+	public int freeBoardInsertPro(FreeBoardDto dto){
+		return sqlSessionTemplate.insert("freeBoardInsertPro", dto);
 	}
 
 	public FreeBoardDto getDetailByNum(int num){

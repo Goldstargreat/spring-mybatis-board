@@ -50,9 +50,12 @@
 		<input type="submit" value="검색">
 	</form>
 
-<!-- 	에러 메시지 -->
+<!-- 	에러 메시지 (문구는 화면에서 정하고, 서버는 상태값과 실제 에러 내용만 넘겨준다) -->
+	<c:if test="${invalidNum}">
+		<div style="color: red;">번호는 숫자만 입력할 수 있습니다.</div>
+	</c:if>
 	<c:if test="${not empty errorMessage}">
-		<div style="color: red;">${fn:escapeXml(errorMessage)}</div>
+		<div style="color: red;">검색 중 오류가 발생했습니다. (${fn:escapeXml(errorMessage)})</div>
 	</c:if>
 	
 <!-- 	버튼과 목록 표 -->
@@ -193,7 +196,7 @@
 						alert(res.count + "건이 삭제되었습니다.");
 						location.reload();
 					} else {
-						alert("삭제에 실패했습니다.\n사유 : " + res.message);
+						alert("삭제에 실패했습니다.\n사유 : " + (res.message ? res.message : "선택한 글이 존재하지 않습니다. (이미 삭제되었을 수 있습니다)"));
 					}
 				},
 				error       : function(xhr) {

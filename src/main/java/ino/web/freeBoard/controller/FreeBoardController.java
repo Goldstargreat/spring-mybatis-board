@@ -27,6 +27,7 @@ public class FreeBoardController
 	 * 목록 + 검색
 	 * 검색조건(searchType, keyword, codeType, startDate, endDate)은 GET 파라미터로 받아 그대로 mapper에 넘긴다.
 	 * (DTO는 수정 금지라 검색값은 Map으로 전달)
+	 * 안내 문구는 자바에서 만들지 않는다. 화면(JSP)이 invalidNum / errorMessage 를 보고 문구를 보여준다.
 	 */
 	@RequestMapping("/main.ino")
 	public ModelAndView main(@RequestParam Map<String, String> params){
@@ -36,7 +37,7 @@ public class FreeBoardController
 		// 번호 검색은 숫자만 허용 (문자가 들어가면 TO_NUMBER에서 DB 오류가 나므로 미리 막는다)
 		if ("num".equals(params.get("searchType"))
 				&& !StringUtil.nullCheck(params.get("keyword")).matches("\\d+")) {
-			mav.addObject("errorMessage", "번호는 숫자만 입력할 수 있습니다.");
+			mav.addObject("invalidNum", true);
 			mav.addObject("freeBoardList", new ArrayList<FreeBoardDto>());
 			return mav;
 		}
@@ -46,7 +47,7 @@ public class FreeBoardController
 			mav.addObject("freeBoardList", list);
 		} catch (Exception e) {
 			e.printStackTrace();
-			mav.addObject("errorMessage", "검색 중 오류가 발생했습니다. (" + e.getMessage() + ")");
+			mav.addObject("errorMessage", getErrorMessage(e));	// 실제 에러 내용만 전달
 			mav.addObject("freeBoardList", new ArrayList<FreeBoardDto>());
 		}
 		return mav;
@@ -59,33 +60,27 @@ public class FreeBoardController
 
 	/**
 	 * 글쓰기 (ajax)
-	 * 화면으로 이동하지 않고 JSON으로 결과만 돌려준다.
-	 * 성공: {"success":true,  "num":새글번호}
-	 * 실패: {"success":false, "message":실패사유}
+	 * 성공/실패는 true/false를 직접 넣지 않고, DB가 돌려준 처리 건수(count)로만 판단한다.
+	 * 응답: {"success":count>0, "count":건수, "num":새글번호, "message":에러내용(예외가 났을 때만)}
 	 */
 	@RequestMapping(value = "/freeBoardInsertPro.ino", method = RequestMethod.POST)
 	@ResponseBody
 	public Map<String, Object> freeBoardInsertPro(FreeBoardDto dto){
-		Map<String, Object> result = new HashMap<String, Object>();
+		int count = 0;			// 실제로 저장된 행 수 (저장을 못 하면 0 그대로)
+		String errorMessage = null;
 
-		// 서버 쪽 유효성검사 (화면 검사를 우회해서 들어오는 요청 대비)
-		if (StringUtil.nullCheck(dto.getName()).isEmpty()
-				|| StringUtil.nullCheck(dto.getTitle()).isEmpty()
-				|| StringUtil.nullCheck(dto.getContent()).isEmpty()) {
-			result.put("success", false);
-			result.put("message", "이름, 제목, 내용은 필수 입력입니다.");
-			return result;
+		// 서버 쪽 유효성검사 (화면 검사를 우회해서 들어오는 요청 대비). 빈 값이면 저장하지 않아 count = 0
+		if (!isEmpty(dto.getName()) && !isEmpty(dto.getTitle()) && !isEmpty(dto.getContent())) {
+			try {
+				count = freeBoardService.freeBoardInsertPro(dto);
+			} catch (Exception e) {
+				e.printStackTrace();
+				errorMessage = getErrorMessage(e);
+			}
 		}
 
-		try {
-			freeBoardService.freeBoardInsertPro(dto);
-			result.put("success", true);
-			result.put("num", dto.getNum());
-		} catch (Exception e) {
-			e.printStackTrace();
-			result.put("success", false);
-			result.put("message", e.getMessage());
-		}
+		Map<String, Object> result = makeResult(count, errorMessage);
+		result.put("num", dto.getNum());	// selectKey 덕분에 새 글번호가 들어 있음
 		return result;
 	}
 
@@ -97,87 +92,99 @@ public class FreeBoardController
 
 	/**
 	 * 글 수정 (ajax)
-	 * 성공: {"success":true} / 실패: {"success":false, "message":실패사유}
+	 * 응답: {"success":count>0, "count":건수, "message":에러내용(예외가 났을 때만)}
 	 */
 	@RequestMapping(value = "/freeBoardModify.ino", method = RequestMethod.POST)
 	@ResponseBody
 	public Map<String, Object> freeBoardModify(FreeBoardDto dto){
-		Map<String, Object> result = new HashMap<String, Object>();
+		int count = 0;
+		String errorMessage = null;
 
-		if (StringUtil.nullCheck(dto.getTitle()).isEmpty()
-				|| StringUtil.nullCheck(dto.getContent()).isEmpty()) {
-			result.put("success", false);
-			result.put("message", "제목, 내용은 필수 입력입니다.");
-			return result;
-		}
-
-		try {
-			int count = freeBoardService.freeBoardModify(dto);
-			result.put("success", count > 0);
-			if (count == 0) {
-				result.put("message", "해당 글이 존재하지 않습니다. (이미 삭제되었을 수 있습니다)");
+		if (!isEmpty(dto.getTitle()) && !isEmpty(dto.getContent())) {
+			try {
+				count = freeBoardService.freeBoardModify(dto);
+			} catch (Exception e) {
+				e.printStackTrace();
+				errorMessage = getErrorMessage(e);
 			}
-		} catch (Exception e) {
-			e.printStackTrace();
-			result.put("success", false);
-			result.put("message", e.getMessage());
 		}
-		return result;
+		return makeResult(count, errorMessage);
 	}
 
 	/**
 	 * 다중삭제 (ajax)
 	 * 요청: nums=6&nums=7  →  List<Integer> [6, 7]
-	 * 성공: {"success":true, "count":삭제건수} / 실패: {"success":false, "message":실패사유}
+	 * 응답: {"success":count>0, "count":삭제건수, "message":에러내용(예외가 났을 때만)}
 	 */
 	@RequestMapping(value = "/freeBoardMultiDelete.ino", method = RequestMethod.POST)
 	@ResponseBody
 	public Map<String, Object> freeBoardMultiDelete(@RequestParam(value = "nums", required = false) List<Integer> nums)
 	{
-		Map<String, Object> result = new HashMap<String, Object>();
+		int count = 0;
+		String errorMessage = null;
 
-		if (nums == null || nums.isEmpty()) {
-			result.put("success", false);
-			result.put("message", "삭제할 글을 선택해주세요.");
-			return result;
-		}
-
-		try {
-			int count = freeBoardService.freeBoardMultiDelete(nums);	// DB 접속은 여기서 1번
-			result.put("success", count > 0);
-			result.put("count", count);
-			if (count == 0) 
-			{
-				result.put("message", "선택한 글이 존재하지 않습니다. (이미 삭제되었을 수 있습니다)");
+		if (nums != null && !nums.isEmpty()) {
+			try {
+				count = freeBoardService.freeBoardMultiDelete(nums);	// DB 접속은 여기서 1번
+			} catch (Exception e) {
+				e.printStackTrace();
+				errorMessage = getErrorMessage(e);
 			}
-		} catch (Exception e) {
-			e.printStackTrace();
-			result.put("success", false);
-			result.put("message", e.getMessage());
 		}
-		return result;
+		return makeResult(count, errorMessage);
 	}
 
 	/**
 	 * 글 삭제 (ajax)
-	 * 성공: {"success":true} / 실패: {"success":false, "message":실패사유}
+	 * 응답: {"success":count>0, "count":건수, "message":에러내용(예외가 났을 때만)}
 	 */
 	@RequestMapping(value = "/freeBoardDelete.ino", method = RequestMethod.POST)
 	@ResponseBody
 	public Map<String, Object> FreeBoardDelete(@RequestParam("num") int num){
-		Map<String, Object> result = new HashMap<String, Object>();
+		int count = 0;
+		String errorMessage = null;
 
 		try {
-			int count = freeBoardService.FreeBoardDelete(num);
-			result.put("success", count > 0);
-			if (count == 0) {
-				result.put("message", "해당 글이 존재하지 않습니다. (이미 삭제되었을 수 있습니다)");
-			}
+			count = freeBoardService.FreeBoardDelete(num);
 		} catch (Exception e) {
 			e.printStackTrace();
-			result.put("success", false);
-			result.put("message", e.getMessage());
+			errorMessage = getErrorMessage(e);
 		}
+		return makeResult(count, errorMessage);
+	}
+
+	// ===== 공통 =====
+
+	/**
+	 * ajax 응답 만들기.
+	 * - success 에 true/false를 직접 쓰지 않는다. DB가 돌려준 처리 건수가 1 이상일 때만 성공이다.
+	 *   (검사에서 걸렸거나 catch로 빠졌으면 DB를 못 다녀왔으므로 count는 0 → 자동으로 실패)
+	 * - 안내 문구도 자바에서 만들지 않는다. 화면(JSP)이 success / count / message 를 보고 문구를 정한다.
+	 *   message 에는 예외가 났을 때의 실제 에러 내용만 담긴다.
+	 */
+	private Map<String, Object> makeResult(int count, String errorMessage) {
+		Map<String, Object> result = new HashMap<String, Object>();
+		result.put("success", count > 0);
+		result.put("count", count);
+		result.put("message", errorMessage);
 		return result;
+	}
+
+	/**
+	 * 사용자에게 보여줄 에러 내용.
+	 * MyBatis/Spring 예외는 메시지 안에 서버 파일 경로, SQL 전체가 들어 있어 길고 내부 정보가 노출된다.
+	 * 그래서 예외를 감싼 껍데기를 벗겨 가장 안쪽의 진짜 원인(예: ORA-12899 ...) 한 줄만 돌려준다.
+	 */
+	private String getErrorMessage(Exception e) {
+		Throwable root = e;
+		while (root.getCause() != null && root.getCause() != root) {
+			root = root.getCause();
+		}
+		// 메시지가 비어 있는 예외(NullPointerException 등)는 예외 이름이라도 보이도록
+		return (root.getMessage() != null) ? root.getMessage().trim() : root.toString();
+	}
+
+	private boolean isEmpty(String value) {
+		return StringUtil.nullCheck(value).trim().isEmpty();
 	}
 }

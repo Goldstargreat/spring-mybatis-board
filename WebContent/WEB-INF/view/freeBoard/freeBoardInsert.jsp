@@ -87,7 +87,7 @@
 							location.href = "./freeBoardDetail.ino?num=" + res.num;
 						}
 					} else {
-						alert("등록에 실패했습니다.\n사유 : " + res.message);
+						alert("등록에 실패했습니다.\n사유 : " + (res.message ? res.message : "이름, 제목, 내용은 필수 입력입니다."));
 					}
 				},
 				error    : function(xhr) {

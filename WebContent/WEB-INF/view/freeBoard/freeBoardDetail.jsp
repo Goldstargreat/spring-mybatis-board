@@ -90,7 +90,7 @@
 							location.reload();	// 수정된 내용으로 다시 보기
 						}
 					} else {
-						alert("수정에 실패했습니다.\n사유 : " + res.message);
+						alert("수정에 실패했습니다.\n사유 : " + (res.message ? res.message : "해당 글이 없거나 제목/내용이 비어 있습니다."));
 					}
 				},
 				error    : function(xhr) {
@@ -115,7 +115,7 @@
 						alert("삭제되었습니다.");
 						location.href = "./main.ino";	// 지운 글의 상세화면에는 머무를 수 없으므로 main으로
 					} else {
-						alert("삭제에 실패했습니다.\n사유 : " + res.message);
+						alert("삭제에 실패했습니다.\n사유 : " + (res.message ? res.message : "해당 글이 존재하지 않습니다. (이미 삭제되었을 수 있습니다)"));
 					}
 				},
 				error    : function(xhr) {
