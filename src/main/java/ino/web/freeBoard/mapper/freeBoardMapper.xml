@@ -8,8 +8,9 @@
 
 	<!--
 		목록 + 검색 (동적 SQL)
-		searchType : type(타입) / num(번호) / content(내용) / title(제목) / name(이름) / date(기간), 없거나 all 이면 전체
-		keyword    : 번호/내용/제목/이름 검색어
+		searchType : all(전체) / type(타입) / num(번호) / content(내용) / title(제목) / name(이름) / date(기간)
+		             - all(전체) : 검색어가 있으면 제목/내용/이름/번호 중 하나라도 맞는 글, 검색어가 없으면 전체 목록
+		keyword    : 전체/번호/내용/제목/이름 검색어
 		codeType   : 타입 검색값 (01/02/03)
 		startDate, endDate : 기간 검색 (YYYY-MM-DD)
 	-->
@@ -19,6 +20,13 @@
 		FROM FREEBOARD
 		<where>
 			<choose>
+				<!-- 전체 : 검색어 하나로 제목/내용/이름/번호를 한꺼번에 검색 (OR 는 괄호로 묶어야 다른 조건과 섞이지 않는다) -->
+				<when test="(searchType == null or searchType == '' or searchType == 'all') and keyword != null and keyword != ''">
+					(   TITLE   LIKE '%' || #{keyword} || '%'
+					 OR CONTENT LIKE '%' || #{keyword} || '%'
+					 OR NAME    LIKE '%' || #{keyword} || '%'
+					 OR TO_CHAR(NUM) = #{keyword} )	<!-- 번호는 글자로 바꿔 비교 → 숫자가 아닌 검색어여도 에러가 나지 않는다 -->
+				</when>
 				<when test="searchType == 'type' and codeType != null and codeType != ''">
 					CODE_TYPE = #{codeType}
 				</when>
@@ -34,12 +42,17 @@
 				<when test="searchType == 'name' and keyword != null and keyword != ''">
 					NAME LIKE '%' || #{keyword} || '%'
 				</when>
+				<!--
+					기간 : 날짜를 'YYYY-MM-DD' 글자로 바꿔서 화면에서 받은 날짜(같은 형식)와 비교한다.
+					시간은 떨어져 나가므로 종료일 당일에 쓴 글도 그대로 포함된다. (+1 이나 TRUNC 를 쓰지 않음)
+					같은 형식의 글자는 앞자리부터 비교되므로 크다/작다 비교가 날짜 순서와 같다.
+				-->
 				<when test="searchType == 'date'">
 					<if test="startDate != null and startDate != ''">
-						REGDATE &gt;= TO_DATE(#{startDate}, 'YYYY-MM-DD')
+						TO_CHAR(REGDATE, 'YYYY-MM-DD') &gt;= #{startDate}
 					</if>
 					<if test="endDate != null and endDate != ''">
-						AND REGDATE &lt; TO_DATE(#{endDate}, 'YYYY-MM-DD') + 1	<!-- 종료일 당일 23:59:59 까지 포함 -->
+						AND TO_CHAR(REGDATE, 'YYYY-MM-DD') &lt;= #{endDate}
 					</if>
 				</when>
 			</choose>

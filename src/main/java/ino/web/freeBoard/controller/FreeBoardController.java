@@ -24,33 +24,58 @@ public class FreeBoardController
 	private FreeBoardService freeBoardService;
 
 	/**
-	 * 목록 + 검색
-	 * 검색조건(searchType, keyword, codeType, startDate, endDate)은 GET 파라미터로 받아 그대로 mapper에 넘긴다.
-	 * (DTO는 수정 금지라 검색값은 Map으로 전달)
-	 * 안내 문구는 자바에서 만들지 않는다. 화면(JSP)이 invalidNum / errorMessage 를 보고 문구를 보여준다.
+	 * 메인 화면 (처음 들어올 때 전체 목록)
+	 * 검색은 화면을 다시 그리지 않고 ajax(freeBoardSearch.ino)로 처리한다.
 	 */
 	@RequestMapping("/main.ino")
-	public ModelAndView main(@RequestParam Map<String, String> params){
+	public ModelAndView main(){
 		ModelAndView mav = new ModelAndView();
 		mav.setViewName("boardMain");
 
-		// 번호 검색은 숫자만 허용 (문자가 들어가면 TO_NUMBER에서 DB 오류가 나므로 미리 막는다)
-		if ("num".equals(params.get("searchType"))
-				&& !StringUtil.nullCheck(params.get("keyword")).matches("\\d+")) {
-			mav.addObject("invalidNum", true);
-			mav.addObject("freeBoardList", new ArrayList<FreeBoardDto>());
-			return mav;
-		}
-
 		try {
-			List<FreeBoardDto> list = freeBoardService.freeBoardList(params);
+			List<FreeBoardDto> list = freeBoardService.freeBoardList(new HashMap<String, String>());	// 조건 없음 = 전체
 			mav.addObject("freeBoardList", list);
 		} catch (Exception e) {
 			e.printStackTrace();
-			mav.addObject("errorMessage", getErrorMessage(e));	// 실제 에러 내용만 전달
+			mav.addObject("errorMessage", getErrorMessage(e));	// 실제 에러 원인만 (문구는 화면에서)
 			mav.addObject("freeBoardList", new ArrayList<FreeBoardDto>());
 		}
 		return mav;
+	}
+
+	/**
+	 * 검색 (ajax)
+	 * 검색조건(searchType, keyword, codeType, startDate, endDate)을 받아 그대로 mapper에 넘긴다.
+	 * (DTO는 수정 금지라 검색값은 Map으로 전달)
+	 * 응답: {"success":성공여부, "invalidNum":번호형식오류, "count":검색건수, "list":[글목록], "message":에러내용(예외가 났을 때만)}
+	 * 검색은 결과가 0건이어도 정상이므로, 성공 여부는 "검사 통과 + 예외 없음" 으로 판단한다.
+	 */
+	@RequestMapping(value = "/freeBoardSearch.ino", method = RequestMethod.POST)
+	@ResponseBody
+	public Map<String, Object> freeBoardSearch(@RequestParam Map<String, String> params){
+		List<FreeBoardDto> list = new ArrayList<FreeBoardDto>();
+		String errorMessage = null;
+
+		// 번호 검색은 숫자만 허용 (문자가 들어가면 TO_NUMBER에서 DB 오류가 나므로 미리 막는다)
+		boolean invalidNum = "num".equals(params.get("searchType"))
+				&& !StringUtil.nullCheck(params.get("keyword")).matches("\\d+");
+
+		if (!invalidNum) {
+			try {
+				list = freeBoardService.freeBoardList(params);
+			} catch (Exception e) {
+				e.printStackTrace();
+				errorMessage = getErrorMessage(e);
+			}
+		}
+
+		Map<String, Object> result = new HashMap<String, Object>();
+		result.put("success", !invalidNum && errorMessage == null);
+		result.put("invalidNum", invalidNum);
+		result.put("count", list.size());
+		result.put("list", list);
+		result.put("message", errorMessage);
+		return result;
 	}
 
 	@RequestMapping("/freeBoardInsert.ino")
