@@ -19,4 +19,13 @@
 		  FROM CODEM M
 		
 	</select>
+
+	<!-- 그룹 하나의 사용 중인 코드 목록 (넥사크로 콤보용) -->
+	<select id="selectCodeListByGroup" parameterType="String" resultType="java.util.HashMap">
+		SELECT CODE, CODE_NAME  <!-- 코드와 이름 --> 
+		  FROM CODED     
+		 WHERE GR_CODE = #{grCode}
+		   AND USE_YN = 'Y'
+		 ORDER BY CODE
+	</select>
 </mapper>

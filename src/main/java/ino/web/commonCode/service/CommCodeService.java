@@ -19,4 +19,8 @@ public class CommCodeService {
 	public List<HashMap<String, Object>> selectCommonGrCodeList() {
 		return sqlSessionTemplate.selectList("selectCommonGrCodeList");
 	}
+	/** 그룹코드 하나의 코드 목록 (예: BOARD_TYPE → 01 자유, 02 익명, 03 QnA) */
+	public List<HashMap<String, Object>> selectCodeListByGroup(String grCode) {
+		return sqlSessionTemplate.selectList("selectCodeListByGroup", grCode);
+	}
 }
